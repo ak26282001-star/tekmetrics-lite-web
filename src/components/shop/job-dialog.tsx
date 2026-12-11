@@ -3,6 +3,8 @@
 import * as React from "react"
 import { Loader2, Package, Plus, Trash2, Wrench } from "lucide-react"
 
+import { getOrderContext, type OrderContext } from "@/app/app/actions"
+
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -22,6 +24,7 @@ import { SHOP } from "@/lib/shop/settings"
 import { saveJob } from "@/app/app/actions"
 import type { Job, JobStatus, LineItem, LineItemType } from "@/lib/shop/types"
 import { cn } from "@/lib/utils"
+import { OrderPartsButton } from "./order-parts-dialog"
 import { clientId, useServerAction } from "./use-server-action"
 
 /** Common jobs that prefill the line items */
@@ -115,6 +118,21 @@ export function JobForm({
   const [notes, setNotes] = React.useState(job?.notes ?? "")
   const [items, setItems] = React.useState<ItemDraft[]>(() => job?.items.map(toDraft) ?? [])
   const { run, pending, error, setError } = useServerAction()
+
+  // Vendors + vehicle details for the "Order parts" button
+  const [orderCtx, setOrderCtx] = React.useState<OrderContext | null>(null)
+  React.useEffect(() => {
+    let cancelled = false
+    getOrderContext(vehicleId)
+      .then((c) => !cancelled && setOrderCtx(c))
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [vehicleId])
+  const partDescriptions = [
+    ...new Set(items.filter((i) => i.type === "part" && i.description.trim()).map((i) => i.description.trim())),
+  ]
 
   const totals = computeTotals(items.map(parseItem), SHOP.partsTaxRate)
 
@@ -240,7 +258,16 @@ export function JobForm({
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <p className="text-sm font-semibold">Labor & parts</p>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap justify-end gap-2">
+            {orderCtx && (
+              <OrderPartsButton
+                jobs={job && !job.invoiceId ? [{ ...job, items: items.map(parseItem) }] : []}
+                jobId={job?.id}
+                suggestedParts={partDescriptions}
+                vehicle={orderCtx.vehicle}
+                vendors={orderCtx.vendors}
+              />
+            )}
             <Button type="button" variant="outline" size="sm" onClick={() => addItem("labor")}>
               <Wrench />
               Labor
