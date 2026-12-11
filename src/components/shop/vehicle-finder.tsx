@@ -8,7 +8,6 @@ import { ChevronRight, Plus, Search, SearchX } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { vehicleLabel } from "@/lib/shop/format"
 import type { VehicleSummary, Vendor } from "@/lib/shop/types"
 import { normalizePlate, normalizeVin } from "@/lib/shop/vin"
@@ -16,26 +15,36 @@ import { PlateChip, StatusBadge } from "./common"
 import { VehicleFormDialog } from "./vehicle-form-dialog"
 import { VendorQuickLinks } from "./vendor-quick-links"
 
-type Mode = "plate" | "vin"
-
 export function VehicleFinder({ vehicles, vendors }: { vehicles: VehicleSummary[]; vendors: Vendor[] }) {
   const router = useRouter()
-  const [mode, setMode] = React.useState<Mode>("plate")
   const [query, setQuery] = React.useState("")
   const [adding, setAdding] = React.useState(false)
 
-  const needle = mode === "plate" ? normalizePlate(query) : normalizeVin(query)
+  // Plates and VINs are stored uppercase without spaces, so one compact needle matches both
+  const needle = normalizePlate(query)
+  const text = query.trim().toLowerCase()
+  const searching = needle !== "" || text !== ""
 
   const results = React.useMemo(() => {
-    const list = needle
-      ? vehicles.filter((v) => (mode === "plate" ? v.plate.includes(needle) : v.vin.includes(needle)))
-      : vehicles
-    // Exact matches first, then most recent activity
+    const matches = (v: VehicleSummary) =>
+      (needle !== "" && (v.plate.includes(needle) || v.vin.includes(needle))) ||
+      (text !== "" && v.customer.name.toLowerCase().includes(text))
+    const list = searching ? vehicles.filter(matches) : vehicles
+    // Exact plate/VIN matches first, then most recent activity
     return [...list].sort((a, b) => {
-      const exact = Number(field(b, mode) === needle) - Number(field(a, mode) === needle)
-      return exact || b.lastActivity.localeCompare(a.lastActivity)
+      const exact = (v: VehicleSummary) => Number(needle !== "" && (v.plate === needle || v.vin === needle))
+      return exact(b) - exact(a) || b.lastActivity.localeCompare(a.lastActivity)
     })
-  }, [vehicles, needle, mode])
+  }, [vehicles, needle, text, searching])
+
+  // Prefill "Add vehicle" only when the search looks like a VIN or a plate (not a customer name)
+  const vinLike = normalizeVin(query)
+  const defaults =
+    vinLike.length === 17
+      ? { vin: vinLike }
+      : needle.length >= 2 && needle.length <= 8 && /\d/.test(needle)
+        ? { plate: needle }
+        : undefined
 
   return (
     <div className="space-y-8">
@@ -43,22 +52,11 @@ export function VehicleFinder({ vehicles, vendors }: { vehicles: VehicleSummary[
         <div className="border-b bg-gradient-to-br from-primary/10 via-transparent to-transparent p-5 sm:p-8">
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Find a vehicle</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Search by license plate or VIN. Partial matches work — try the last 6 of the VIN.
+            Search by license plate, VIN or customer name. Partial matches work — try the last 6 of the VIN.
           </p>
 
-          <Tabs value={mode} onValueChange={(v) => setMode(v as Mode)} className="mt-6">
-            <TabsList>
-              <TabsTrigger value="plate" className="px-4">
-                License plate
-              </TabsTrigger>
-              <TabsTrigger value="vin" className="px-4">
-                VIN
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-
           <form
-            className="mt-3 flex flex-col gap-3 sm:flex-row"
+            className="mt-6 flex flex-col gap-3 sm:flex-row"
             onSubmit={(e) => {
               e.preventDefault()
               if (results.length === 1) router.push(`/app/vehicles/${results[0].id}`)
@@ -68,12 +66,12 @@ export function VehicleFinder({ vehicles, vendors }: { vehicles: VehicleSummary[
               <Search className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted-foreground" />
               <Input
                 autoFocus
-                aria-label={mode === "plate" ? "License plate" : "VIN"}
+                aria-label="License plate, VIN or customer"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={mode === "plate" ? "e.g. 8KLM204" : "e.g. 5J6RW2H57KL004821 or 004821"}
-                className="h-12 pl-11 font-mono text-base uppercase tracking-wider placeholder:font-sans placeholder:normal-case placeholder:tracking-normal"
-                maxLength={mode === "plate" ? 12 : 20}
+                placeholder="Plate, VIN (or last 6), or customer name"
+                className="h-12 pl-11 font-mono text-base tracking-wider placeholder:font-sans placeholder:tracking-normal"
+                maxLength={40}
                 autoComplete="off"
               />
             </div>
@@ -86,7 +84,7 @@ export function VehicleFinder({ vehicles, vendors }: { vehicles: VehicleSummary[
 
         <div className="p-2 sm:p-3">
           <p className="px-3 pt-2 pb-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            {needle ? `${results.length} match${results.length === 1 ? "" : "es"}` : "All vehicles"}
+            {searching ? `${results.length} match${results.length === 1 ? "" : "es"}` : "All vehicles"}
           </p>
 
           {results.length === 0 ? (
@@ -96,10 +94,9 @@ export function VehicleFinder({ vehicles, vendors }: { vehicles: VehicleSummary[
               </span>
               <div>
                 <p className="font-medium">
-                  {needle ? (
+                  {searching ? (
                     <>
-                      No vehicle with {mode === "plate" ? "plate" : "VIN"}{" "}
-                      <span className="font-mono">{needle}</span>
+                      No vehicle matches <span className="font-mono">{query.trim()}</span>
                     </>
                   ) : (
                     "No vehicles yet"
@@ -111,7 +108,7 @@ export function VehicleFinder({ vehicles, vendors }: { vehicles: VehicleSummary[
               </div>
               <Button onClick={() => setAdding(true)}>
                 <Plus />
-                {needle ? `Add ${needle}` : "Add vehicle"}
+                {defaults ? `Add ${defaults.plate ?? defaults.vin}` : "Add vehicle"}
               </Button>
             </div>
           ) : (
@@ -129,7 +126,7 @@ export function VehicleFinder({ vehicles, vendors }: { vehicles: VehicleSummary[
       <VehicleFormDialog
         open={adding}
         onOpenChange={setAdding}
-        defaults={needle ? (mode === "plate" ? { plate: needle } : { vin: needle }) : undefined}
+        defaults={defaults}
         onSaved={(id) => router.push(`/app/vehicles/${id}`)}
       />
     </div>
@@ -166,8 +163,4 @@ function VehicleRow({ vehicle }: { vehicle: VehicleSummary }) {
       </Link>
     </li>
   )
-}
-
-function field(v: VehicleSummary, mode: Mode) {
-  return mode === "plate" ? v.plate : v.vin
 }

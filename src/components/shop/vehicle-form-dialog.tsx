@@ -95,7 +95,7 @@ export function VehicleFormDialog({
         <DialogHeader>
           <DialogTitle>{props.vehicle ? "Edit vehicle" : "Add vehicle"}</DialogTitle>
           <DialogDescription>
-            Enter the VIN and press Decode to fill in year, make and model automatically.
+            Enter the VIN and year, make and model fill in automatically.
           </DialogDescription>
         </DialogHeader>
         {/* Content unmounts when closed, so the form starts fresh on every open */}
@@ -126,15 +126,11 @@ export function VehicleForm({
   const vinFormatOk = vin === "" || isVinFormatValid(vin)
   const vinCheckWarning = vin !== "" && vinFormatOk && !isVinCheckDigitValid(vin)
 
-  async function handleDecode() {
-    if (!isVinFormatValid(vin)) {
-      setErrors((e) => ({ ...e, vin: "Enter a full 17-character VIN to decode" }))
-      return
-    }
+  async function runDecode(code: string, signal?: AbortSignal) {
     setDecoding(true)
     setDecodeMessage(null)
     try {
-      const decoded = await decodeVin(vin)
+      const decoded = await decodeVin(code, signal)
       setForm((f) => ({
         ...f,
         year: decoded.year || f.year,
@@ -142,13 +138,32 @@ export function VehicleForm({
         model: decoded.model || f.model,
         trim: decoded.trim || f.trim,
       }))
-      setDecodeMessage(`Decoded: ${[decoded.year, decoded.make, decoded.model].filter(Boolean).join(" ")}`)
+      setDecodeMessage(`Filled in: ${[decoded.year, decoded.make, decoded.model].filter(Boolean).join(" ")}`)
     } catch (err) {
+      if (signal?.aborted) return
       setDecodeMessage(err instanceof Error ? err.message : "VIN lookup failed")
     } finally {
-      setDecoding(false)
+      if (!signal?.aborted) setDecoding(false)
     }
   }
+
+  function handleDecode() {
+    if (!isVinFormatValid(vin)) {
+      setErrors((e) => ({ ...e, vin: "Enter a full 17-character VIN to decode" }))
+      return
+    }
+    void runDecode(vin)
+  }
+
+  // Decode automatically as soon as a complete VIN is typed, pasted or prefilled.
+  // A saved vehicle's own VIN isn't re-decoded just by opening it for editing.
+  const savedVin = React.useRef(vehicle?.vin ?? "")
+  React.useEffect(() => {
+    if (!isVinFormatValid(vin) || vin === savedVin.current) return
+    const controller = new AbortController()
+    void runDecode(vin, controller.signal)
+    return () => controller.abort()
+  }, [vin])
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
