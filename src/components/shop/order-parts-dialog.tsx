@@ -28,6 +28,7 @@ type OrderVehicle = Pick<Vehicle, "year" | "make" | "model" | "trim" | "vin" | "
 export function OrderPartsButton({
   jobs,
   jobId,
+  suggestedParts = [],
   vehicle,
   vendors,
   size = "sm",
@@ -37,6 +38,8 @@ export function OrderPartsButton({
   jobs: OrderJob[]
   /** Preselect this job (e.g. when opened from a job card) */
   jobId?: string
+  /** Part names to offer first (e.g. the part lines of a job being edited) */
+  suggestedParts?: string[]
   vehicle: OrderVehicle
   vendors: Vendor[]
   size?: "sm" | "default"
@@ -47,7 +50,7 @@ export function OrderPartsButton({
   const preselected = jobs.find((j) => j.id === jobId)
   return (
     <>
-      <Button size={size} variant={variant} className={className} onClick={() => setOpen(true)}>
+      <Button type="button" size={size} variant={variant} className={className} onClick={() => setOpen(true)}>
         <ShoppingCart />
         Order parts
       </Button>
@@ -67,6 +70,7 @@ export function OrderPartsButton({
           <OrderParts
             jobs={jobs}
             initialJobId={preselected?.id ?? jobs[0]?.id}
+            suggestedParts={suggestedParts}
             vehicle={vehicle}
             vendors={vendors}
             onDone={() => setOpen(false)}
@@ -84,20 +88,24 @@ const partNames = (job?: OrderJob) => [
 function OrderParts({
   jobs,
   initialJobId,
+  suggestedParts,
   vehicle,
   vendors,
   onDone,
 }: {
   jobs: OrderJob[]
   initialJobId?: string
+  suggestedParts: string[]
   vehicle: OrderVehicle
   vendors: Vendor[]
   onDone: () => void
 }) {
   const [jobId, setJobId] = React.useState(initialJobId ?? "")
   const job = jobs.find((j) => j.id === jobId)
-  const partItems = partNames(job)
-  const [part, setPart] = React.useState(() => partNames(jobs.find((j) => j.id === initialJobId))[0] ?? "")
+  const partItems = [...new Set([...partNames(job), ...suggestedParts])]
+  const [part, setPart] = React.useState(
+    () => partNames(jobs.find((j) => j.id === initialJobId))[0] ?? suggestedParts[0] ?? "",
+  )
   const [copied, setCopied] = React.useState(false)
   const [vendorId, setVendorId] = React.useState(job?.partsVendorId ?? "")
   const [note, setNote] = React.useState(job?.partsNote ?? "")

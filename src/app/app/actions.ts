@@ -1,13 +1,13 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { and, desc, eq, inArray, isNull, lt, max, ne, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNull, lt, max, ne, or, sql } from "drizzle-orm"
 import { z } from "zod"
 
 import { getDb, schema } from "@/db"
 import { SHOP } from "@/lib/shop/settings"
 import { vehicleLabel } from "@/lib/shop/format"
-import type { Invoice } from "@/lib/shop/types"
+import type { Invoice, Vehicle, Vendor } from "@/lib/shop/types"
 import {
   COMMON_VENDORS,
   PLACEHOLDERS,
@@ -131,6 +131,31 @@ export type VehicleOption = {
   vin: string
   customerName: string
   mileage: number | null
+}
+
+export type OrderContext = {
+  vehicle: Pick<Vehicle, "year" | "make" | "model" | "trim" | "vin" | "plate" | "plateState">
+  vendors: Vendor[]
+}
+
+/** What the order-parts dialog needs for a vehicle, for screens that only know the vehicle id. */
+export async function getOrderContext(vehicleId: string): Promise<OrderContext | null> {
+  const d = await getDb()
+  const [v] = await d.select().from(schema.vehicles).where(eq(schema.vehicles.id, String(vehicleId))).limit(1)
+  if (!v) return null
+  const vendors = await d.select().from(schema.vendors).orderBy(asc(schema.vendors.name))
+  return {
+    vehicle: {
+      year: v.year,
+      make: v.make,
+      model: v.model,
+      trim: v.trim,
+      vin: v.vin,
+      plate: v.plate,
+      plateState: v.plateState,
+    },
+    vendors,
+  }
 }
 
 /** Search vehicles by plate, VIN or customer name (most recent first when the query is empty). */
