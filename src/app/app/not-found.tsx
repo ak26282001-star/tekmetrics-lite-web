@@ -10,7 +10,7 @@ export default function NotFound() {
         This vehicle or invoice doesn&apos;t exist, or it was removed.
       </p>
       <Button asChild variant="outline" className="mt-6">
-        <Link href="/app">Back to finder</Link>
+        <Link href="/app">Back to dashboard</Link>
       </Button>
     </div>
   );

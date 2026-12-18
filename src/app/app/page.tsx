@@ -1,13 +1,19 @@
 import type { Metadata } from "next";
 
-import { VehicleFinder } from "@/components/shop/vehicle-finder";
-import { listVehicles, listVendors } from "@/lib/shop/queries";
+import { ShopDashboard } from "@/components/shop/shop-dashboard";
+import { listInvoices, listPendingJobs, listVendors } from "@/lib/shop/queries";
 
 export const metadata: Metadata = {
-  title: "Vehicle finder",
+  title: "Dashboard",
 };
 
-export default async function FinderPage() {
-  const [vehicles, vendors] = await Promise.all([listVehicles(), listVendors()]);
-  return <VehicleFinder vehicles={vehicles} vendors={vendors} />;
+export default async function DashboardPage() {
+  const [jobs, invoices, vendors] = await Promise.all([
+    listPendingJobs(),
+    listInvoices(),
+    listVendors(),
+  ]);
+  return (
+    <ShopDashboard jobs={jobs} invoices={invoices} vendors={vendors} now={new Date().toISOString()} />
+  );
 }

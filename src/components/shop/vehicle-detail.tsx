@@ -83,7 +83,7 @@ export function VehicleDetail({
   return (
     <div className="space-y-8">
       <Button asChild variant="ghost" size="sm" className="-ml-2 text-muted-foreground">
-        <Link href="/app">
+        <Link href="/app/finder">
           <ArrowLeft />
           Finder
         </Link>

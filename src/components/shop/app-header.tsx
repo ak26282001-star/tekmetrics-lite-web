@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { ExternalLink, FileText, LogOut, Search, Store, Wrench } from "lucide-react"
+import { ExternalLink, FileText, Gauge, LogOut, Search, Store, Wrench } from "lucide-react"
 
 import { Logo } from "@/components/landing/logo"
 import { Button } from "@/components/ui/button"
@@ -11,7 +11,8 @@ import { logout } from "@/app/login/actions"
 import { NewJobOrderButton } from "./new-job-order"
 
 const nav = [
-  { href: "/app", label: "Finder", short: "Finder", icon: Search },
+  { href: "/app", label: "Dashboard", short: "Home", icon: Gauge },
+  { href: "/app/finder", label: "Finder", short: "Finder", icon: Search },
   { href: "/app/jobs", label: "Pending jobs", short: "Jobs", icon: Wrench },
   { href: "/app/invoices", label: "Invoices", short: "Invoices", icon: FileText },
   { href: "/app/vendors", label: "Vendors", short: "Vendors", icon: Store },
@@ -20,7 +21,7 @@ const nav = [
 function useIsActive() {
   const pathname = usePathname()
   return (href: string) =>
-    href === "/app" ? pathname === "/app" || pathname.startsWith("/app/vehicles") : pathname.startsWith(href)
+    href === "/app" ? pathname === "/app" : href === "/app/finder" ? pathname.startsWith("/app/finder") || pathname.startsWith("/app/vehicles") : pathname.startsWith(href)
 }
 
 export function AppHeader({ authEnabled = false }: { authEnabled?: boolean }) {
@@ -70,7 +71,7 @@ export function AppHeader({ authEnabled = false }: { authEnabled?: boolean }) {
         aria-label="App sections"
         className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl sm:hidden print:hidden"
       >
-        <ul className="grid grid-cols-4">
+        <ul className="grid grid-cols-5">
           {nav.map(({ href, short, icon: Icon }) => {
             const active = isActive(href)
             return (
