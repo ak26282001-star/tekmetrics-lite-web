@@ -28,9 +28,16 @@ Open http://localhost:3000.
 - **Vehicle page** (`/app/vehicles/[id]`) — customer details and job history. Add jobs with labor and parts lines, mark them complete, then select completed jobs to **create an invoice**.
 - **Order parts** — on any working job (vehicle page or Pending jobs), opens your parts vendors with that job's vehicle filled in, copies the VIN for the vendor's lookup, and tracks the job's parts: **Needs parts → Parts ordered (vendor, PO/ETA) → Received**. Pending jobs has a **Waiting on parts** filter.
 - **Parts vendors** (`/app/vendors`) — your dealers' websites, account numbers, phones and reps, plus a search across all of them. To let the app fill in the vehicle and part automatically, search the vendor's site for `brakepads` and paste the resulting link into the vendor's **Search link**; the app turns it into a template (placeholders: `{q}` = vehicle + part, `{part}`, `{year}`, `{make}`, `{model}`, `{vin}`). Vendor sites open in a new tab — they can't be embedded.
+- **Estimate** (`/app/vehicles/[id]/estimate`) — Mitchell-style printable estimate for the vehicle's
+  open jobs: customer, vehicle, labor hours × rate and parts lines per job, subtotal, tax and
+  estimated total, with a customer signature line. Reach it from the **Estimate** button on the
+  vehicle page (all open jobs) or on a single job card (`?jobs=<jobId>`).
 - **Invoices** (`/app/invoices`) — list with payment status; each invoice is printable / savable as PDF and can be marked paid.
 
-> ⚠️ There is no login yet — anyone who can reach the site can see and change shop data. Add authentication before deploying publicly.
+> 🔐 **Shop login:** set `SHOP_PASSWORD` (in `.env.local`, and in Vercel → Settings → Environment
+> Variables) and `/app` requires that one shared shop password. Logins last 30 days; changing
+> `SHOP_PASSWORD` signs everyone out. If it is not set the shop stays open and shows a warning
+> banner — only leave it unset for local development.
 
 ## Database (Supabase / Postgres)
 

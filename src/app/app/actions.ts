@@ -1,10 +1,12 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { cookies } from "next/headers"
 import { and, asc, desc, eq, inArray, isNull, lt, max, ne, or, sql } from "drizzle-orm"
 import { z } from "zod"
 
 import { getDb, schema } from "@/db"
+import { isValidSessionToken, SESSION_COOKIE } from "@/lib/shop/auth"
 import { SHOP } from "@/lib/shop/settings"
 import { vehicleLabel } from "@/lib/shop/format"
 import type { Invoice, Vehicle, Vendor } from "@/lib/shop/types"
@@ -18,8 +20,14 @@ import {
 } from "@/lib/shop/vendor-links"
 import { isVinFormatValid, normalizePlate, normalizeVin } from "@/lib/shop/vin"
 
-// Server Actions are public POST endpoints: validate every input here, not just in the UI.
-// TODO: add authentication before deploying publicly.
+// Server Actions are public POST endpoints: validate every input here, not just in the UI,
+// and require the shop login (see src/lib/shop/auth.ts). Proxy also gates /app pages,
+// but each action checks again so a direct POST can't skip the login.
+
+async function isShopAuthenticated() {
+  const cookieStore = await cookies()
+  return isValidSessionToken(cookieStore.get(SESSION_COOKIE)?.value)
+}
 
 export type ActionResult<T = null> = { ok: true; data: T } | { ok: false; error: string }
 
@@ -94,7 +102,9 @@ function vehicleColumns(v: z.output<typeof vehicleInput>) {
   }
 }
 
-export async function addVehicle(raw: VehicleInput): Promise<ActionResult<{ id: string }>> {
+export async function addVehicle(raw: VehicleInput): Promise<ActionResult<{
+  id: string }>> {
+  if (!(await isShopAuthenticated())) return fail("Please log in to the shop first")
   const parsed = vehicleInput.safeParse(raw)
   if (!parsed.success) return fail(firstIssue(parsed.error))
   const v = parsed.data
@@ -110,6 +120,7 @@ export async function addVehicle(raw: VehicleInput): Promise<ActionResult<{ id: 
 }
 
 export async function updateVehicle(id: string, raw: VehicleInput): Promise<ActionResult> {
+  if (!(await isShopAuthenticated())) return fail("Please log in to the shop first")
   const parsed = vehicleInput.safeParse(raw)
   if (!parsed.success) return fail(firstIssue(parsed.error))
   const v = parsed.data
@@ -140,6 +151,7 @@ export type OrderContext = {
 
 /** What the order-parts dialog needs for a vehicle, for screens that only know the vehicle id. */
 export async function getOrderContext(vehicleId: string): Promise<OrderContext | null> {
+  if (!(await isShopAuthenticated())) return null
   const d = await getDb()
   const [v] = await d.select().from(schema.vehicles).where(eq(schema.vehicles.id, String(vehicleId))).limit(1)
   if (!v) return null
@@ -160,6 +172,7 @@ export async function getOrderContext(vehicleId: string): Promise<OrderContext |
 
 /** Search vehicles by plate, VIN or customer name (most recent first when the query is empty). */
 export async function findVehicles(query: string): Promise<VehicleOption[]> {
+  if (!(await isShopAuthenticated())) return []
   const q = String(query ?? "")
     .trim()
     .slice(0, 40)
@@ -217,6 +230,7 @@ const jobInput = z.object({
 export type JobInput = z.input<typeof jobInput>
 
 export async function saveJob(raw: JobInput): Promise<ActionResult> {
+  if (!(await isShopAuthenticated())) return fail("Please log in to the shop first")
   const parsed = jobInput.safeParse(raw)
   if (!parsed.success) return fail(firstIssue(parsed.error))
   const { id, ...job } = parsed.data
@@ -270,6 +284,7 @@ export async function setJobStatus(
   jobId: string,
   status: "in_progress" | "completed",
 ): Promise<ActionResult> {
+  if (!(await isShopAuthenticated())) return fail("Please log in to the shop first")
   if (status !== "in_progress" && status !== "completed") return fail("Invalid status")
   const d = await getDb()
   const result = await d
@@ -283,6 +298,7 @@ export async function setJobStatus(
 }
 
 export async function deleteJob(jobId: string): Promise<ActionResult> {
+  if (!(await isShopAuthenticated())) return fail("Please log in to the shop first")
   const d = await getDb()
   const result = await d
     .delete(schema.jobs)
@@ -301,7 +317,9 @@ const FIRST_INVOICE_NUMBER = 1001
 export async function createInvoice(
   vehicleId: string,
   jobIds: string[],
-): Promise<ActionResult<{ id: string }>> {
+): Promise<ActionResult<{
+  id: string }>> {
+  if (!(await isShopAuthenticated())) return fail("Please log in to the shop first")
   if (!Array.isArray(jobIds) || jobIds.length === 0 || jobIds.length > 100)
     return fail("Select jobs to invoice")
   const d = await getDb()
@@ -395,6 +413,7 @@ function isUniqueViolation(err: unknown): boolean {
 }
 
 export async function setInvoiceStatus(invoiceId: string, status: "unpaid" | "paid"): Promise<ActionResult> {
+  if (!(await isShopAuthenticated())) return fail("Please log in to the shop first")
   if (status !== "unpaid" && status !== "paid") return fail("Invalid status")
   const d = await getDb()
   const result = await d
@@ -434,7 +453,9 @@ const vendorInput = z.object({
 
 export type VendorInput = z.input<typeof vendorInput>
 
-export async function saveVendor(id: string | null, raw: VendorInput): Promise<ActionResult<{ id: string }>> {
+export async function saveVendor(id: string | null, raw: VendorInput): Promise<ActionResult<{
+  id: string }>> {
+  if (!(await isShopAuthenticated())) return fail("Please log in to the shop first")
   const parsed = vendorInput.safeParse(raw)
   if (!parsed.success) return fail(firstIssue(parsed.error))
   const d = await getDb()
@@ -457,6 +478,7 @@ export async function saveVendor(id: string | null, raw: VendorInput): Promise<A
 }
 
 export async function deleteVendor(id: string): Promise<ActionResult> {
+  if (!(await isShopAuthenticated())) return fail("Please log in to the shop first")
   const d = await getDb()
   const result = await d
     .delete(schema.vendors)
@@ -469,7 +491,9 @@ export async function deleteVendor(id: string): Promise<ActionResult> {
 }
 
 /** Adds any of the common dealers the shop doesn't have yet (matched by website). */
-export async function addCommonVendors(): Promise<ActionResult<{ added: number }>> {
+export async function addCommonVendors(): Promise<ActionResult<{
+  added: number }>> {
+  if (!(await isShopAuthenticated())) return fail("Please log in to the shop first")
   const d = await getDb()
   const existing = new Set(
     (await d.select({ website: schema.vendors.website }).from(schema.vendors)).map((v) => v.website),
@@ -496,6 +520,7 @@ export type PartsStatusInput = z.input<typeof partsStatusInput>
 
 /** Updates a job's parts status (needs parts → ordered → received). */
 export async function setPartsStatus(jobId: string, raw: PartsStatusInput): Promise<ActionResult> {
+  if (!(await isShopAuthenticated())) return fail("Please log in to the shop first")
   const parsed = partsStatusInput.safeParse(raw)
   if (!parsed.success) return fail(firstIssue(parsed.error))
   const { status, vendorId, note } = parsed.data

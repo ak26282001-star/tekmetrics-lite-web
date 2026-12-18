@@ -110,6 +110,14 @@ export function VehicleDetail({
             vendors={vendors}
             size="default"
           />
+          {(inProgress.length > 0 || readyToInvoice.length > 0) && (
+            <Button asChild variant="outline">
+              <Link href={`/app/vehicles/${vehicle.id}/estimate`}>
+                <FileText />
+                Estimate
+              </Link>
+            </Button>
+          )}
           <Button onClick={() => setJobDialog({ open: true })}>
             <Plus />
             Add job
@@ -410,11 +418,18 @@ function JobCard({
         )}
 
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {invoice && (
+          {invoice ? (
             <Button asChild size="sm" variant="outline">
               <Link href={`/app/invoices/${invoice.id}`}>
                 <FileText />
                 View invoice
+              </Link>
+            </Button>
+          ) : (
+            <Button asChild size="sm" variant="outline">
+              <Link href={`/app/vehicles/${job.vehicleId}/estimate?jobs=${job.id}`}>
+                <FileText />
+                Estimate
               </Link>
             </Button>
           )}

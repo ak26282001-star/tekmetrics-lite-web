@@ -2,11 +2,12 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { ExternalLink, FileText, Search, Store, Wrench } from "lucide-react"
+import { ExternalLink, FileText, LogOut, Search, Store, Wrench } from "lucide-react"
 
 import { Logo } from "@/components/landing/logo"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { logout } from "@/app/login/actions"
 import { NewJobOrderButton } from "./new-job-order"
 
 const nav = [
@@ -22,7 +23,7 @@ function useIsActive() {
     href === "/app" ? pathname === "/app" || pathname.startsWith("/app/vehicles") : pathname.startsWith(href)
 }
 
-export function AppHeader() {
+export function AppHeader({ authEnabled = false }: { authEnabled?: boolean }) {
   const isActive = useIsActive()
 
   return (
@@ -52,6 +53,14 @@ export function AppHeader() {
               </Link>
             </Button>
             <NewJobOrderButton className="shrink-0" />
+            {authEnabled && (
+              <form action={logout}>
+                <Button type="submit" variant="ghost" size="sm" className="text-muted-foreground">
+                  <LogOut />
+                  <span className="hidden sm:inline">Log out</span>
+                </Button>
+              </form>
+            )}
           </div>
         </div>
       </header>

@@ -1,10 +1,12 @@
 /** Shop-wide settings. Edit these to match your shop. */
 export const SHOP = {
-  name: "Your Auto Shop",
-  address: "123 Main Street, Springfield, ST 00000",
-  phone: "(555) 010-2000",
-  email: "service@yourautoshop.com",
-  laborRate: 145,
-  /** Sales tax applied to parts only */
-  partsTaxRate: 0.0825,
+  name: "NY Muffler & Tires Corp.",
+  address: "112-13 Roosevelt Ave, Corona, NY 11368",
+  phone: "(929) 461-6159",
+  // No shop email on file yet — leave blank so estimates/invoices don't
+  // print a placeholder address. Fill in to show it in the header.
+  email: "",
+  laborRate: 175,
+  /** Sales tax applied to parts only (NYC, NY: 8.875%) */
+  partsTaxRate: 0.08875,
 }

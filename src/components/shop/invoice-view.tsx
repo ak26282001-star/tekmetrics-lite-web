@@ -74,7 +74,7 @@ export function InvoiceView({ invoice }: { invoice: Invoice }) {
             <div className="mt-3 text-sm text-muted-foreground">
               <p>{SHOP.address}</p>
               <p>
-                {SHOP.phone} · {SHOP.email}
+                {SHOP.phone}{SHOP.email ? ` · ${SHOP.email}` : ""}
               </p>
             </div>
           </div>
@@ -158,7 +158,7 @@ export function InvoiceView({ invoice }: { invoice: Invoice }) {
           <dl className="w-full max-w-xs space-y-2 text-sm">
             <Row label="Labor" value={totals.labor} />
             <Row label="Parts" value={totals.parts} />
-            <Row label={`Tax (${(invoice.taxRate * 100).toFixed(2)}% on parts)`} value={totals.tax} />
+            <Row label={`Tax (${(invoice.taxRate * 100).toFixed(3)}% on parts)`} value={totals.tax} />
             <div className="flex justify-between border-t pt-3 text-base font-semibold">
               <dt>Total</dt>
               <dd className="tabular-nums">{formatMoney(totals.total)}</dd>

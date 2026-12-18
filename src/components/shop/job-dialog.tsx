@@ -350,7 +350,7 @@ export function JobForm({
         <dl className="ml-auto w-full max-w-xs space-y-1.5 pt-2 text-sm">
           <TotalRow label="Labor" value={totals.labor} />
           <TotalRow label="Parts" value={totals.parts} />
-          <TotalRow label={`Tax (${(SHOP.partsTaxRate * 100).toFixed(2)}% on parts)`} value={totals.tax} />
+          <TotalRow label={`Tax (${(SHOP.partsTaxRate * 100).toFixed(3)}% on parts)`} value={totals.tax} />
           <TotalRow label="Total" value={totals.total} strong />
         </dl>
       </div>
