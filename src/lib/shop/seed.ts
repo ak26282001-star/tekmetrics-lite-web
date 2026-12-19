@@ -71,7 +71,7 @@ export function createSeedData(): ShopData {
         partsStatus: null,
         partsVendorId: null,
         partsNote: "",
-        partsUpdatedAt: null,
+        partsUpdatedAt: null, approvalStatus: null, approvalName: "", approvalAt: null, inspection: [],
       },
       {
         id: "job-2",
@@ -99,7 +99,7 @@ export function createSeedData(): ShopData {
         partsStatus: null,
         partsVendorId: null,
         partsNote: "",
-        partsUpdatedAt: null,
+        partsUpdatedAt: null, approvalStatus: null, approvalName: "", approvalAt: null, inspection: [],
       },
       {
         id: "job-3",
@@ -116,10 +116,10 @@ export function createSeedData(): ShopData {
         partsStatus: "needed",
         partsVendorId: null,
         partsNote: "Misfire on cyl 3 — needs ignition coil + plugs",
-        partsUpdatedAt: daysAgo(0),
+        partsUpdatedAt: daysAgo(0), approvalStatus: null, approvalName: "", approvalAt: null, inspection: [],
       },
     ],
-    vendors: COMMON_VENDORS.map((v, i) => vendor(`ven-${i + 1}`, v.name, v.website)),
+    vendors: COMMON_VENDORS.map((v, i) => vendor(`ven-${i + 1}`, v.name, v.website, v.searchUrl)),
     invoices: [
       {
         id: "inv-1001",
@@ -159,12 +159,12 @@ export function createSeedData(): ShopData {
   }
 }
 
-function vendor(id: string, name: string, website: string): Vendor {
+function vendor(id: string, name: string, website: string, searchUrl: string): Vendor {
   return {
     id,
     name,
     website,
-    searchUrl: "",
+    searchUrl,
     accountNumber: "",
     phone: "",
     contactName: "",

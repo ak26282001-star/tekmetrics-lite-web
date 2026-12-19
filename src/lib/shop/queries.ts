@@ -1,10 +1,12 @@
 import "server-only"
 
 import { connection } from "next/server"
-import { asc, desc, eq, isNull } from "drizzle-orm"
+import { asc, desc, eq, inArray, isNull } from "drizzle-orm"
 
 import { getDb, schema } from "@/db"
-import type { Invoice, Job, PendingJob, Vehicle, VehicleSummary, Vendor } from "./types"
+import type { Invoice, Job, JobPhoto, MenuJob, PendingJob, Vehicle, VehicleSummary, Vendor } from "./types"
+import { withKnownSearchUrl } from "./vendor-links"
+import { MENU_SEED } from "./menu-jobs"
 
 type VehicleRow = typeof schema.vehicles.$inferSelect
 
@@ -89,5 +91,68 @@ export async function getUnpaidInvoiceTotals() {
 
 export async function listVendors(): Promise<Vendor[]> {
   const d = await db()
-  return d.select().from(schema.vendors).orderBy(asc(schema.vendors.name))
+  const rows = await d.select().from(schema.vendors).orderBy(asc(schema.vendors.name))
+  // One-time backfill: common vendors seeded before search links existed get theirs filled in.
+  // Only empty links are touched, so a shop's own link is never overwritten; once saved this
+  // is a no-op. A failed write still returns the filled-in rows for this request.
+  const filled = rows.map(withKnownSearchUrl)
+  const changed = filled.filter((v, i) => v.searchUrl !== rows[i].searchUrl)
+  if (changed.length) {
+    try {
+      await Promise.all(
+        changed.map((v) =>
+          d.update(schema.vendors).set({ searchUrl: v.searchUrl }).where(eq(schema.vendors.id, v.id)),
+        ),
+      )
+    } catch {
+      // Read path must not fail over a cosmetic backfill; it retries on the next load.
+    }
+  }
+  return filled
+}
+
+/** Menu (canned) jobs; seeds the shop's standard menu the first time the table is empty. */
+export async function listMenuJobs(): Promise<MenuJob[]> {
+  const d = await db()
+  let rows = await d.select().from(schema.menuJobs).orderBy(asc(schema.menuJobs.sortOrder), asc(schema.menuJobs.title))
+  if (rows.length === 0) {
+    const createdAt = new Date().toISOString()
+    await d
+      .insert(schema.menuJobs)
+      .values(MENU_SEED.map((m) => ({ ...m, id: crypto.randomUUID(), createdAt })))
+      .onConflictDoNothing()
+    rows = await d.select().from(schema.menuJobs).orderBy(asc(schema.menuJobs.sortOrder), asc(schema.menuJobs.title))
+  }
+  return rows
+}
+
+export async function listJobPhotos(jobIds: string[]): Promise<JobPhoto[]> {
+  if (jobIds.length === 0) return []
+  const d = await db()
+  return d
+    .select()
+    .from(schema.jobPhotos)
+    .where(inArray(schema.jobPhotos.jobId, jobIds))
+    .orderBy(asc(schema.jobPhotos.createdAt))
+}
+
+/** Everything the public approval page may show for one token — nothing beyond that estimate. */
+export async function getApprovalByTokenHash(tokenHash: string) {
+  const d = await db()
+  const [link] = await d
+    .select()
+    .from(schema.estimateLinks)
+    .where(eq(schema.estimateLinks.tokenHash, tokenHash))
+    .limit(1)
+  if (!link || link.revokedAt || link.expiresAt < new Date().toISOString()) return null
+  const [[vehicleRow], jobs] = await Promise.all([
+    d.select().from(schema.vehicles).where(eq(schema.vehicles.id, link.vehicleId)).limit(1),
+    d.select().from(schema.jobs).where(inArray(schema.jobs.id, link.jobIds)),
+  ])
+  if (!vehicleRow) return null
+  const ordered = link.jobIds
+    .map((id) => jobs.find((j) => j.id === id))
+    .filter((j): j is Job => Boolean(j) && !j!.invoiceId)
+  const photos = await listJobPhotos(ordered.map((j) => j.id))
+  return { link, vehicle: toVehicle(vehicleRow), jobs: ordered, photos }
 }

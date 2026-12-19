@@ -129,6 +129,7 @@ function NewJobOrderFlow({ onClose }: { onClose: () => void }) {
         <JobForm
           vehicleId={v.id}
           vehicleMileage={v.mileage}
+          vehicleLabelText={v.label}
           onClose={onClose}
           onSaved={() => router.push(`/app/vehicles/${v.id}`)}
         />

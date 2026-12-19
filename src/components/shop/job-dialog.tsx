@@ -3,7 +3,7 @@
 import * as React from "react"
 import { Loader2, Package, Plus, Trash2, Wrench } from "lucide-react"
 
-import { getOrderContext, type OrderContext } from "@/app/app/actions"
+import { getMenuJobs, getOrderContext, type OrderContext } from "@/app/app/actions"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -22,44 +22,11 @@ import { Textarea } from "@/components/ui/textarea"
 import { computeTotals, formatMoney, lineTotalCents } from "@/lib/shop/money"
 import { SHOP } from "@/lib/shop/settings"
 import { saveJob } from "@/app/app/actions"
-import type { Job, JobStatus, LineItem, LineItemType } from "@/lib/shop/types"
+import type { Job, JobStatus, LineItem, LineItemType, MenuJob } from "@/lib/shop/types"
+import { guessVehicleClass, menuHours, type VehicleClass } from "@/lib/shop/menu-jobs"
 import { cn } from "@/lib/utils"
 import { OrderPartsButton } from "./order-parts-dialog"
 import { clientId, useServerAction } from "./use-server-action"
-
-/** Common jobs that prefill the line items */
-const PRESETS: { title: string; items: Omit<LineItem, "id">[] }[] = [
-  {
-    title: "Oil change",
-    items: [
-      { type: "labor", description: "Oil & filter change", quantity: 0.5, unitPrice: SHOP.laborRate },
-      { type: "part", description: "Synthetic oil (qt)", quantity: 5, unitPrice: 9.5 },
-      { type: "part", description: "Oil filter", quantity: 1, unitPrice: 12.99 },
-    ],
-  },
-  {
-    title: "Tire rotation",
-    items: [
-      {
-        type: "labor",
-        description: "Rotate tires & set pressures",
-        quantity: 0.3,
-        unitPrice: SHOP.laborRate,
-      },
-    ],
-  },
-  {
-    title: "Front brake pads",
-    items: [
-      { type: "labor", description: "Replace front brake pads", quantity: 1.2, unitPrice: SHOP.laborRate },
-      { type: "part", description: "Ceramic brake pads (front)", quantity: 1, unitPrice: 89 },
-    ],
-  },
-  {
-    title: "Diagnostic",
-    items: [{ type: "labor", description: "Diagnostic", quantity: 1, unitPrice: SHOP.laborRate }],
-  },
-]
 
 type ItemDraft = { id: string; type: LineItemType; description: string; quantity: string; unitPrice: string }
 
@@ -82,6 +49,8 @@ const parseItem = (d: ItemDraft): LineItem => ({
 type JobFormProps = {
   vehicleId: string
   vehicleMileage: number | null
+  /** e.g. "2020 TOYOTA CAMRY" — used to guess car/SUV/truck for menu times */
+  vehicleLabelText?: string
   /** Pass to edit an existing job */
   job?: Job
 }
@@ -107,6 +76,7 @@ export function JobDialog({
 export function JobForm({
   vehicleId,
   vehicleMileage,
+  vehicleLabelText,
   job,
   onClose,
   onSaved,
@@ -130,15 +100,45 @@ export function JobForm({
       cancelled = true
     }
   }, [vehicleId])
+  const [menu, setMenu] = React.useState<MenuJob[]>([])
+  const [vehicleClass, setVehicleClass] = React.useState<VehicleClass>(() =>
+    guessVehicleClass("", vehicleLabelText ?? ""),
+  )
+  const [awd, setAwd] = React.useState(false)
+  const [rust, setRust] = React.useState(false)
+  const [menuNote, setMenuNote] = React.useState("")
+  const [overlapGroups, setOverlapGroups] = React.useState<ReadonlySet<string>>(new Set())
+  React.useEffect(() => {
+    let cancelled = false
+    getMenuJobs()
+      .then((m) => !cancelled && setMenu(m.filter((j) => j.active)))
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [])
+
   const partDescriptions = [
     ...new Set(items.filter((i) => i.type === "part" && i.description.trim()).map((i) => i.description.trim())),
   ]
 
   const totals = computeTotals(items.map(parseItem), SHOP.partsTaxRate)
 
-  function applyPreset(preset: (typeof PRESETS)[number]) {
-    if (!title.trim()) setTitle(preset.title)
-    setItems((prev) => [...prev, ...preset.items.map(toDraft)])
+  function applyMenu(menuJob: MenuJob) {
+    const { hours, breakdown } = menuHours(menuJob, {
+      vehicleClass,
+      awd,
+      rust,
+      overlapGroupsPresent: overlapGroups,
+    })
+    if (menuJob.overlapGroup) setOverlapGroups((prev) => new Set(prev).add(menuJob.overlapGroup))
+    if (!title.trim()) setTitle(menuJob.title)
+    else if (!title.toLowerCase().includes(menuJob.title.toLowerCase()))
+      setTitle((prev) => `${prev} + ${menuJob.title}`)
+    setMenuNote(`${menuJob.title}: ${hours}h (${breakdown}) — menu standard time, edit hours if needed.`)
+    setItems((prev) => [
+      ...prev,
+      toDraft({ type: "labor", description: menuJob.title, quantity: hours, unitPrice: SHOP.laborRate }),
+      ...menuJob.parts.map((part) => toDraft({ type: "part", ...part })),
+    ])
   }
 
   function addItem(type: LineItemType) {
@@ -188,17 +188,54 @@ export function JobForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6" noValidate>
-      {!job && (
+      <div className="space-y-3 rounded-xl border bg-muted/20 p-3">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-muted-foreground">Quick add:</span>
-          {PRESETS.map((p) => (
-            <Button key={p.title} type="button" variant="outline" size="sm" onClick={() => applyPreset(p)}>
-              <Plus />
-              {p.title}
-            </Button>
-          ))}
+          <p className="text-sm font-semibold">Menu jobs</p>
+          <span className="text-xs text-muted-foreground">Shop menu standard times — tap to add, hours stay editable.</span>
+          <span className="ml-auto flex flex-wrap items-center gap-2 text-xs">
+            <NativeSelect
+              aria-label="Vehicle class"
+              value={vehicleClass}
+              onChange={(e) => setVehicleClass(e.target.value as VehicleClass)}
+              className="h-8 w-auto"
+            >
+              <option value="car">Car</option>
+              <option value="suv">SUV</option>
+              <option value="truck">Truck</option>
+            </NativeSelect>
+            <label className="flex items-center gap-1.5">
+              <input type="checkbox" checked={awd} onChange={(e) => setAwd(e.target.checked)} className="size-4 accent-lime-500" />
+              AWD/4WD
+            </label>
+            <label className="flex items-center gap-1.5">
+              <input type="checkbox" checked={rust} onChange={(e) => setRust(e.target.checked)} className="size-4 accent-lime-500" />
+              Rust/seized +15%
+            </label>
+          </span>
         </div>
-      )}
+        {menu.length === 0 ? (
+          <p className="text-xs text-muted-foreground">Loading menu…</p>
+        ) : (
+          [...new Set(menu.map((m) => m.category))].map((category) => (
+            <div key={category} className="flex flex-wrap items-center gap-1.5">
+              <span className="w-24 shrink-0 text-xs font-medium text-muted-foreground">{category}</span>
+              {menu
+                .filter((m) => m.category === category)
+                .map((m) => {
+                  const { hours } = menuHours(m, { vehicleClass, awd, rust, overlapGroupsPresent: overlapGroups })
+                  return (
+                    <Button key={m.id} type="button" variant="outline" size="sm" onClick={() => applyMenu(m)}>
+                      <Plus />
+                      {m.title}
+                      <span className="text-muted-foreground tabular-nums">{hours}h</span>
+                    </Button>
+                  )
+                })}
+            </div>
+          ))
+        )}
+        {menuNote && <p className="text-xs text-muted-foreground">{menuNote}</p>}
+      </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2 sm:col-span-2">
@@ -281,7 +318,7 @@ export function JobForm({
 
         {items.length === 0 ? (
           <p className="rounded-lg border border-dashed py-6 text-center text-sm text-muted-foreground">
-            No line items yet. Add labor or parts, or use a quick add above.
+            No line items yet. Add a menu job above, or add labor/parts by hand.
           </p>
         ) : (
           <div className="space-y-2">

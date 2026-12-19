@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { VehicleDetail } from "@/components/shop/vehicle-detail";
-import { getVehicleDetail, listVendors } from "@/lib/shop/queries";
+import { getVehicleDetail, listJobPhotos, listVendors } from "@/lib/shop/queries";
 
 export const metadata: Metadata = {
   title: "Vehicle",
@@ -12,5 +12,6 @@ export default async function VehiclePage({ params }: PageProps<"/app/vehicles/[
   const { id } = await params;
   const [detail, vendors] = await Promise.all([getVehicleDetail(id), listVendors()]);
   if (!detail) notFound();
-  return <VehicleDetail {...detail} vendors={vendors} />;
+  const photos = await listJobPhotos(detail.jobs.map((j) => j.id));
+  return <VehicleDetail {...detail} vendors={vendors} photos={photos} />;
 }

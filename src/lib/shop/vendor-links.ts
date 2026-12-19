@@ -77,12 +77,50 @@ export function hostOf(url: string) {
   }
 }
 
-/** Common US parts dealers (home pages only). Shops can add these in one click and edit them. */
+/**
+ * Common US parts dealers with their public search links pre-filled, so ordering opens the
+ * vehicle + part search directly instead of the home page. Shops can edit or clear these.
+ * WorldPac ordering needs a speedDIAL account login, so it stays website-only.
+ * RockAuto's public search is by part number/keyword, so it gets the part only.
+ */
 export const COMMON_VENDORS = [
-  { name: "NAPA Auto Parts", website: "https://www.napaonline.com" },
-  { name: "AutoZone", website: "https://www.autozone.com" },
-  { name: "O'Reilly Auto Parts", website: "https://www.oreillyauto.com" },
-  { name: "Advance Auto Parts", website: "https://shop.advanceautoparts.com" },
-  { name: "RockAuto", website: "https://www.rockauto.com" },
-  { name: "WorldPac", website: "https://www.worldpac.com" },
+  {
+    name: "NAPA Auto Parts",
+    website: "https://www.napaonline.com",
+    searchUrl: "https://www.napaonline.com/en/search?text={q}",
+  },
+  {
+    name: "AutoZone",
+    website: "https://www.autozone.com",
+    searchUrl: "https://www.autozone.com/searchresult?searchText={q}",
+  },
+  {
+    name: "O'Reilly Auto Parts",
+    website: "https://www.oreillyauto.com",
+    searchUrl: "https://www.oreillyauto.com/search?q={q}",
+  },
+  {
+    name: "Advance Auto Parts",
+    website: "https://shop.advanceautoparts.com",
+    searchUrl: "https://shop.advanceautoparts.com/web/SearchResults?searchTerm={q}",
+  },
+  {
+    name: "RockAuto",
+    website: "https://www.rockauto.com",
+    searchUrl: "https://www.rockauto.com/en/partsearch/?partnum={part}",
+  },
+  { name: "WorldPac", website: "https://www.worldpac.com", searchUrl: "" },
 ]
+
+/**
+ * Fills in the known search link for a common vendor that doesn't have one yet.
+ * Never overwrites a link the shop set (or cleared on purpose after editing the name/website
+ * away from the common vendor). Matching is by website host, then by name.
+ */
+export function withKnownSearchUrl<T extends Pick<Vendor, "name" | "website" | "searchUrl">>(vendor: T): T {
+  if (vendor.searchUrl.trim()) return vendor
+  const known =
+    COMMON_VENDORS.find((v) => v.searchUrl && hostOf(v.website) === hostOf(vendor.website)) ??
+    COMMON_VENDORS.find((v) => v.searchUrl && v.name.toLowerCase() === vendor.name.trim().toLowerCase())
+  return known ? { ...vendor, searchUrl: known.searchUrl } : vendor
+}

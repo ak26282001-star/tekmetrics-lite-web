@@ -32,6 +32,17 @@ export type LineItem = {
 }
 
 export type JobStatus = "in_progress" | "completed"
+export type ApprovalStatus = "pending" | "approved" | "declined"
+export type InspectionStatus = "pass" | "attention" | "fail"
+export type InspectionItem = { key: string; status: InspectionStatus; note: string }
+export type JobPhoto = { id: string; jobId: string; dataUrl: string; caption: string; createdAt: string }
+export type MenuPart = { description: string; quantity: number; unitPrice: number }
+export type MenuJob = {
+  id: string; slug: string; title: string; category: string; baseHours: number
+  suvAddHours: number; truckAddHours: number; awdAddHours: number
+  overlapGroup: string; overlapHours: number | null; parts: MenuPart[]
+  active: boolean; sortOrder: number; createdAt: string
+}
 
 export type PartsStatus = "needed" | "ordered" | "received"
 
@@ -51,6 +62,10 @@ export type Job = {
   partsVendorId: string | null
   partsNote: string
   partsUpdatedAt: string | null
+  approvalStatus: ApprovalStatus | null
+  approvalName: string
+  approvalAt: string | null
+  inspection: InspectionItem[]
 }
 
 export type InvoiceStatus = "unpaid" | "paid"

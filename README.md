@@ -28,12 +28,26 @@ Open http://localhost:3000.
 - **Pending jobs** (`/app/jobs`) — every job not yet invoiced, across all vehicles, oldest first. Filter by status or technician, search by plate/customer, mark jobs complete or invoice them in one click.
 - **Vehicle page** (`/app/vehicles/[id]`) — customer details and job history. Add jobs with labor and parts lines, mark them complete, then select completed jobs to **create an invoice**.
 - **Order parts** — on any working job (vehicle page or Pending jobs), opens your parts vendors with that job's vehicle filled in, copies the VIN for the vendor's lookup, and tracks the job's parts: **Needs parts → Parts ordered (vendor, PO/ETA) → Received**. Pending jobs has a **Waiting on parts** filter.
-- **Parts vendors** (`/app/vendors`) — your dealers' websites, account numbers, phones and reps, plus a search across all of them. To let the app fill in the vehicle and part automatically, search the vendor's site for `brakepads` and paste the resulting link into the vendor's **Search link**; the app turns it into a template (placeholders: `{q}` = vehicle + part, `{part}`, `{year}`, `{make}`, `{model}`, `{vin}`). Vendor sites open in a new tab — they can't be embedded.
+- **Parts vendors** (`/app/vendors`) — your dealers' websites, account numbers, phones and reps, plus a search across all of them. The common dealers (NAPA, AutoZone, O'Reilly, Advance, RockAuto) come with search links pre-filled, so **Order parts** opens that vehicle's part search directly; existing vendor rows without a search link get theirs filled in automatically, without overwriting a link you set. For your own dealer, search their site for `brakepads` and paste the resulting link into the vendor's **Search link**; the app turns it into a template (placeholders: `{q}` = vehicle + part, `{part}`, `{year}`, `{make}`, `{model}`, `{vin}`). WorldPac needs its speedDIAL login, so it opens the site with the VIN copied. Vendor sites open in a new tab — they can't be embedded.
 - **Estimate** (`/app/vehicles/[id]/estimate`) — Mitchell-style printable estimate for the vehicle's
   open jobs: customer, vehicle, labor hours × rate and parts lines per job, subtotal, tax and
   estimated total, with a customer signature line. Reach it from the **Estimate** button on the
   vehicle page (all open jobs) or on a single job card (`?jobs=<jobId>`).
 - **Invoices** (`/app/invoices`) — list with payment status; each invoice is printable / savable as PDF and can be marked paid.
+- **Menu jobs** (`/app/menu`) — the shop's own canned-job library with standard times (not a
+  Mitchell/MOTOR guide): brakes, exhaust, tires, maintenance. In the job dialog, tap a menu job and
+  labor + parts fill in; SUV/truck/AWD add time, rust/seized adds 15%, and overlapping jobs
+  (pads + rotors) bill the reduced overlap time. Hours stay editable; edit times/prices on the Menu page.
+- **Customer approval link** — **Approval link** on the vehicle/estimate page creates a public,
+  unguessable link (`/estimate/<token>`, 30 days, only the token's hash is stored) to copy or send by
+  WhatsApp. The customer sees the estimate in English/Spanish, types their name, and approves/declines
+  each job; the decision, name and time show on the job card and dashboard. Creating a new link
+  revokes the vehicle's older links.
+- **Inspection & photos (DVI-lite)** — on each job card: checklist (tires, brakes, battery, fluids,
+  lights, exhaust — OK / attention / repair now, with notes) plus photos. Photos are shrunk in the
+  browser to max 1200px JPEG and stored in Postgres (max 12 per job), so no storage bucket setup is
+  needed. Checklist and photos show on the customer approval link.
+- **Spanish** — estimate, approval page and dashboard labels toggle EN/ES with the Español button.
 
 > 🔐 **Shop login:** set `SHOP_PASSWORD` (in `.env.local`, and in Vercel → Settings → Environment
 > Variables) and `/app` requires that one shared shop password. Logins last 30 days; changing

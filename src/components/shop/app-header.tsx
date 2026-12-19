@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { ExternalLink, FileText, Gauge, LogOut, Search, Store, Wrench } from "lucide-react"
+import { BookOpen, ExternalLink, FileText, Gauge, LogOut, Search, Store, Wrench } from "lucide-react"
 
 import { Logo } from "@/components/landing/logo"
 import { Button } from "@/components/ui/button"
@@ -16,6 +16,7 @@ const nav = [
   { href: "/app/jobs", label: "Pending jobs", short: "Jobs", icon: Wrench },
   { href: "/app/invoices", label: "Invoices", short: "Invoices", icon: FileText },
   { href: "/app/vendors", label: "Vendors", short: "Vendors", icon: Store },
+  { href: "/app/menu", label: "Menu", short: "Menu", icon: BookOpen },
 ]
 
 function useIsActive() {
@@ -71,7 +72,7 @@ export function AppHeader({ authEnabled = false }: { authEnabled?: boolean }) {
         aria-label="App sections"
         className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl sm:hidden print:hidden"
       >
-        <ul className="grid grid-cols-5">
+        <ul className="grid grid-cols-6">
           {nav.map(({ href, short, icon: Icon }) => {
             const active = isActive(href)
             return (

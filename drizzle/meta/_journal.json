@@ -8,6 +8,13 @@
       "when": 1791330678592,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797640010182,
+      "tag": "0001_phase1-menu-approval-photos",
+      "breakpoints": true
     }
   ]
 }

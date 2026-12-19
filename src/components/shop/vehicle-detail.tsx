@@ -24,10 +24,12 @@ import { computeTotals, formatDate, formatMoney } from "@/lib/shop/money"
 import { SHOP } from "@/lib/shop/settings"
 import { createInvoice, deleteJob, setJobStatus } from "@/app/app/actions"
 import { vehicleLabel } from "@/lib/shop/format"
-import type { Invoice, Job, Vehicle, Vendor } from "@/lib/shop/types"
+import type { Invoice, Job, JobPhoto, Vehicle, Vendor } from "@/lib/shop/types"
 import { cn } from "@/lib/utils"
 import { PartsBadge, PlateChip, StatusBadge } from "./common"
 import { JobDialog } from "./job-dialog"
+import { ApprovalLinkButton } from "./approval-link-button"
+import { JobInspection } from "./job-inspection"
 import { OrderPartsButton } from "./order-parts-dialog"
 import { useServerAction } from "./use-server-action"
 import { VehicleFormDialog } from "./vehicle-form-dialog"
@@ -37,11 +39,13 @@ export function VehicleDetail({
   jobs,
   invoices,
   vendors,
+  photos,
 }: {
   vehicle: Vehicle
   jobs: Job[]
   invoices: Invoice[]
   vendors: Vendor[]
+  photos: JobPhoto[]
 }) {
   const router = useRouter()
   const [editingVehicle, setEditingVehicle] = React.useState(false)
@@ -111,12 +115,20 @@ export function VehicleDetail({
             size="default"
           />
           {(inProgress.length > 0 || readyToInvoice.length > 0) && (
-            <Button asChild variant="outline">
-              <Link href={`/app/vehicles/${vehicle.id}/estimate`}>
-                <FileText />
-                Estimate
-              </Link>
-            </Button>
+            <>
+              <Button asChild variant="outline">
+                <Link href={`/app/vehicles/${vehicle.id}/estimate`}>
+                  <FileText />
+                  Estimate
+                </Link>
+              </Button>
+              <ApprovalLinkButton
+                vehicleId={vehicle.id}
+                jobIds={[...inProgress, ...readyToInvoice].map((j) => j.id)}
+                customerPhone={vehicle.customer.phone}
+                size="default"
+              />
+            </>
           )}
           <Button onClick={() => setJobDialog({ open: true })}>
             <Plus />
@@ -155,6 +167,7 @@ export function VehicleDetail({
               onEdit={() => setJobDialog({ open: true, job })}
               onDelete={() => removeJob(job)}
               vendorName={vendors.find((v) => v.id === job.partsVendorId)?.name}
+              photos={photos.filter((ph) => ph.jobId === job.id)}
               actions={
                 <>
                   <OrderPartsButton
@@ -203,6 +216,7 @@ export function VehicleDetail({
               onEdit={() => setJobDialog({ open: true, job })}
               onDelete={() => removeJob(job)}
               vendorName={vendors.find((v) => v.id === job.partsVendorId)?.name}
+              photos={photos.filter((ph) => ph.jobId === job.id)}
               actions={
                 <>
                   <OrderPartsButton jobs={[job]} jobId={job.id} vehicle={vehicle} vendors={vendors} />
@@ -229,6 +243,7 @@ export function VehicleDetail({
               key={job.id}
               job={job}
               invoice={job.invoiceId ? invoicesById.get(job.invoiceId) : undefined}
+              photos={photos.filter((ph) => ph.jobId === job.id)}
             />
           ))}
         </JobSection>
@@ -240,6 +255,7 @@ export function VehicleDetail({
         onOpenChange={(open) => setJobDialog((d) => ({ ...d, open }))}
         vehicleId={vehicle.id}
         vehicleMileage={vehicle.mileage}
+        vehicleLabelText={vehicleLabel(vehicle)}
         job={jobDialog.job}
       />
     </div>
@@ -341,8 +357,10 @@ function JobCard({
   onDelete,
   actions,
   vendorName,
+  photos,
 }: {
   job: Job
+  photos: JobPhoto[]
   invoice?: Invoice
   selectable?: boolean
   selected?: boolean
@@ -379,6 +397,17 @@ function JobCard({
               <StatusBadge tone="success">Completed</StatusBadge>
             )}
             {!job.invoiceId && <PartsBadge status={job.partsStatus} vendorName={vendorName} />}
+            {job.approvalStatus === "approved" && (
+              <StatusBadge tone="success">
+                Customer approved{job.approvalName ? ` · ${job.approvalName}` : ""}
+              </StatusBadge>
+            )}
+            {job.approvalStatus === "declined" && (
+              <StatusBadge tone="warning">
+                Customer declined{job.approvalName ? ` · ${job.approvalName}` : ""}
+              </StatusBadge>
+            )}
+            {job.approvalStatus === "pending" && <StatusBadge tone="info">Approval sent — waiting</StatusBadge>}
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
             {formatDate(job.completedAt ?? job.createdAt)}
@@ -416,6 +445,8 @@ function JobCard({
             ))}
           </ul>
         )}
+
+        {!locked && <JobInspection job={job} photos={photos} />}
 
         <div className="flex flex-wrap items-center justify-end gap-2">
           {invoice ? (

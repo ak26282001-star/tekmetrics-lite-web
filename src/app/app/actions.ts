@@ -548,3 +548,205 @@ export async function setPartsStatus(jobId: string, raw: PartsStatusInput): Prom
   done()
   return ok(null)
 }
+
+// ------------------------------------------------- approval links & DVI-lite
+
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("")
+}
+
+/**
+ * Creates a public approval link for a vehicle's open jobs and marks them
+ * "pending" (unless already decided). The raw token is returned once; only
+ * its hash is stored. Older links for the same vehicle are revoked.
+ */
+export async function createApprovalLink(
+  vehicleId: string,
+  jobIds: string[],
+): Promise<ActionResult<{ path: string }>> {
+  if (!(await isShopAuthenticated())) return fail("Please log in to the shop first")
+  if (!Array.isArray(jobIds) || jobIds.length === 0 || jobIds.length > 50)
+    return fail("Select jobs for the approval link")
+  const d = await getDb()
+  const jobs = await d
+    .select({ id: schema.jobs.id, approvalStatus: schema.jobs.approvalStatus })
+    .from(schema.jobs)
+    .where(
+      and(
+        eq(schema.jobs.vehicleId, vehicleId),
+        inArray(schema.jobs.id, jobIds),
+        isNull(schema.jobs.invoiceId),
+      ),
+    )
+  if (jobs.length !== new Set(jobIds).size) return fail("Some jobs are no longer open — refresh and try again")
+
+  const tokenBytes = crypto.getRandomValues(new Uint8Array(32))
+  const token = Buffer.from(tokenBytes).toString("base64url")
+  const createdAt = now()
+  const expiresAt = new Date(Date.now() + 30 * 86_400_000).toISOString()
+  await d.transaction(async (tx) => {
+    await tx
+      .update(schema.estimateLinks)
+      .set({ revokedAt: createdAt })
+      .where(and(eq(schema.estimateLinks.vehicleId, vehicleId), isNull(schema.estimateLinks.revokedAt)))
+    await tx.insert(schema.estimateLinks).values({
+      id: crypto.randomUUID(),
+      tokenHash: await sha256Hex(token),
+      vehicleId,
+      jobIds: jobs.map((j) => j.id),
+      createdAt,
+      expiresAt,
+      revokedAt: null,
+    })
+    const undecided = jobs.filter((j) => j.approvalStatus !== "approved" && j.approvalStatus !== "declined")
+    if (undecided.length) {
+      await tx
+        .update(schema.jobs)
+        .set({ approvalStatus: "pending" })
+        .where(inArray(schema.jobs.id, undecided.map((j) => j.id)))
+    }
+  })
+  done()
+  return ok({ path: `/estimate/${token}` })
+}
+
+const inspectionInput = z
+  .array(
+    z.object({
+      key: z.string().trim().min(1).max(40),
+      status: z.enum(["pass", "attention", "fail"]),
+      note: z.string().trim().max(300),
+    }),
+  )
+  .max(20)
+
+/** Saves the DVI-lite checklist on a job (shown on the customer approval link). */
+export async function saveInspection(jobId: string, raw: z.input<typeof inspectionInput>): Promise<ActionResult> {
+  if (!(await isShopAuthenticated())) return fail("Please log in to the shop first")
+  const parsed = inspectionInput.safeParse(raw)
+  if (!parsed.success) return fail(firstIssue(parsed.error))
+  const d = await getDb()
+  const result = await d
+    .update(schema.jobs)
+    .set({ inspection: parsed.data })
+    .where(and(eq(schema.jobs.id, jobId), isNull(schema.jobs.invoiceId)))
+    .returning({ id: schema.jobs.id })
+  if (result.length === 0) return fail("Job not found or already invoiced")
+  done()
+  return ok(null)
+}
+
+const MAX_PHOTO_CHARS = 900_000 // ~675 KB of JPEG after base64; client resizes before upload
+const MAX_PHOTOS_PER_JOB = 12
+
+/** Adds a compressed JPEG photo (data URL) to a job for the inspection/approval page. */
+export async function addJobPhoto(
+  jobId: string,
+  dataUrl: string,
+  caption: string,
+): Promise<ActionResult<{ id: string }>> {
+  if (!(await isShopAuthenticated())) return fail("Please log in to the shop first")
+  if (typeof dataUrl !== "string" || !dataUrl.startsWith("data:image/jpeg;base64,"))
+    return fail("Photos must be JPEG images")
+  if (dataUrl.length > MAX_PHOTO_CHARS) return fail("Photo is too large — try again, it should shrink automatically")
+  const d = await getDb()
+  const [job] = await d
+    .select({ id: schema.jobs.id, invoiceId: schema.jobs.invoiceId })
+    .from(schema.jobs)
+    .where(eq(schema.jobs.id, jobId))
+    .limit(1)
+  if (!job || job.invoiceId) return fail("Job not found or already invoiced")
+  const existing = await d
+    .select({ id: schema.jobPhotos.id })
+    .from(schema.jobPhotos)
+    .where(eq(schema.jobPhotos.jobId, jobId))
+  if (existing.length >= MAX_PHOTOS_PER_JOB) return fail(`A job can have at most ${MAX_PHOTOS_PER_JOB} photos`)
+  const id = crypto.randomUUID()
+  await d.insert(schema.jobPhotos).values({
+    id,
+    jobId,
+    dataUrl,
+    caption: String(caption ?? "").trim().slice(0, 200),
+    createdAt: now(),
+  })
+  done()
+  return ok({ id })
+}
+
+export async function deleteJobPhoto(photoId: string): Promise<ActionResult> {
+  if (!(await isShopAuthenticated())) return fail("Please log in to the shop first")
+  const d = await getDb()
+  const result = await d
+    .delete(schema.jobPhotos)
+    .where(eq(schema.jobPhotos.id, photoId))
+    .returning({ id: schema.jobPhotos.id })
+  if (result.length === 0) return fail("Photo not found")
+  done()
+  return ok(null)
+}
+
+// ---------------------------------------------------------------- menu jobs
+
+const menuJobInput = z.object({
+  title: z.string().trim().min(1, "Give the menu job a title").max(120),
+  category: z.string().trim().min(1).max(40),
+  baseHours: z.number().positive("Hours must be above zero").max(100),
+  suvAddHours: z.number().min(0).max(20),
+  truckAddHours: z.number().min(0).max(20),
+  awdAddHours: z.number().min(0).max(20),
+  overlapGroup: z.string().trim().max(40),
+  overlapHours: z.number().positive().max(100).nullable(),
+  parts: z
+    .array(
+      z.object({
+        description: z.string().trim().min(1).max(200),
+        quantity: z.number().positive().max(10_000),
+        unitPrice: z.number().min(0).max(1_000_000),
+      }),
+    )
+    .max(20),
+  active: z.boolean(),
+})
+
+export type MenuJobInput = z.input<typeof menuJobInput>
+
+/** Creates or edits a shop menu job (the shop's own standard times). */
+export async function saveMenuJob(id: string | null, raw: MenuJobInput): Promise<ActionResult<{ id: string }>> {
+  if (!(await isShopAuthenticated())) return fail("Please log in to the shop first")
+  const parsed = menuJobInput.safeParse(raw)
+  if (!parsed.success) return fail(firstIssue(parsed.error))
+  const d = await getDb()
+  if (id) {
+    const result = await d
+      .update(schema.menuJobs)
+      .set(parsed.data)
+      .where(eq(schema.menuJobs.id, id))
+      .returning({ id: schema.menuJobs.id })
+    if (result.length === 0) return fail("Menu job not found")
+    done()
+    return ok({ id })
+  }
+  const newId = crypto.randomUUID()
+  const slug =
+    parsed.data.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) +
+    "-" +
+    newId.slice(0, 6)
+  const [{ last }] = await d.select({ last: max(schema.menuJobs.sortOrder) }).from(schema.menuJobs)
+  await d.insert(schema.menuJobs).values({
+    id: newId,
+    slug,
+    ...parsed.data,
+    sortOrder: (last ?? 0) + 10,
+    createdAt: now(),
+  })
+  done()
+  return ok({ id: newId })
+}
+
+/** Menu jobs for the job dialog (seeds the standard menu on first use). */
+export async function getMenuJobs() {
+  if (!(await isShopAuthenticated())) return []
+  const { listMenuJobs } = await import("@/lib/shop/queries")
+  return listMenuJobs()
+}

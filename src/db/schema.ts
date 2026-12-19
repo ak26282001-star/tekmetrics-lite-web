@@ -1,6 +1,6 @@
-import { doublePrecision, index, integer, jsonb, pgTable, text } from "drizzle-orm/pg-core"
+import { boolean, doublePrecision, index, integer, jsonb, pgTable, text } from "drizzle-orm/pg-core"
 
-import type { Customer, InvoiceJob, LineItem } from "@/lib/shop/types"
+import type { Customer, InspectionItem, InvoiceJob, LineItem, MenuPart } from "@/lib/shop/types"
 
 // Timestamps are stored as ISO-8601 text so they round-trip unchanged between server and browser.
 //
@@ -51,6 +51,12 @@ export const jobs = pgTable(
     /** Free text such as the vendor's order number or ETA */
     partsNote: text("parts_note").notNull().default(""),
     partsUpdatedAt: text("parts_updated_at"),
+    /** Customer decision from the public approval link; null = never sent/decided */
+    approvalStatus: text("approval_status", { enum: ["pending", "approved", "declined"] }),
+    approvalName: text("approval_name").notNull().default(""),
+    approvalAt: text("approval_at"),
+    /** DVI-lite checklist: [{key, status: pass|attention|fail, note}] */
+    inspection: jsonb("inspection").$type<InspectionItem[]>().notNull().default([]),
   },
   (t) => [
     index("jobs_vehicle_idx").on(t.vehicleId),
@@ -93,5 +99,58 @@ export const vendors = pgTable("vendors", {
   phone: text("phone").notNull().default(""),
   contactName: text("contact_name").notNull().default(""),
   notes: text("notes").notNull().default(""),
+  createdAt: text("created_at").notNull(),
+}).enableRLS()
+
+/** Public, tokenized estimate-approval links sent to customers (WhatsApp/text).
+ *  Only the SHA-256 hash of the token is stored; the raw token is shown once. */
+export const estimateLinks = pgTable(
+  "estimate_links",
+  {
+    id: text("id").primaryKey(),
+    tokenHash: text("token_hash").notNull().unique(),
+    vehicleId: text("vehicle_id")
+      .notNull()
+      .references(() => vehicles.id),
+    jobIds: jsonb("job_ids").$type<string[]>().notNull(),
+    createdAt: text("created_at").notNull(),
+    expiresAt: text("expires_at").notNull(),
+    revokedAt: text("revoked_at"),
+  },
+  (t) => [index("estimate_links_vehicle_idx").on(t.vehicleId)],
+).enableRLS()
+
+/** Job photos for DVI-lite. Stored as compressed JPEG data URLs in Postgres
+ *  (client resizes to max 1200px; server caps size) so no storage bucket setup is needed. */
+export const jobPhotos = pgTable(
+  "job_photos",
+  {
+    id: text("id").primaryKey(),
+    jobId: text("job_id")
+      .notNull()
+      .references(() => jobs.id),
+    dataUrl: text("data_url").notNull(),
+    caption: text("caption").notNull().default(""),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("job_photos_job_idx").on(t.jobId)],
+).enableRLS()
+
+/** Shop-editable menu (canned) jobs with the shop's own standard times. */
+export const menuJobs = pgTable("menu_jobs", {
+  id: text("id").primaryKey(),
+  slug: text("slug").notNull().unique(),
+  title: text("title").notNull(),
+  category: text("category").notNull().default("General"),
+  baseHours: doublePrecision("base_hours").notNull(),
+  suvAddHours: doublePrecision("suv_add_hours").notNull().default(0),
+  truckAddHours: doublePrecision("truck_add_hours").notNull().default(0),
+  awdAddHours: doublePrecision("awd_add_hours").notNull().default(0),
+  /** Jobs sharing a group overlap (shared teardown): later ones bill overlapHours instead */
+  overlapGroup: text("overlap_group").notNull().default(""),
+  overlapHours: doublePrecision("overlap_hours"),
+  parts: jsonb("parts").$type<MenuPart[]>().notNull().default([]),
+  active: boolean("active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
   createdAt: text("created_at").notNull(),
 }).enableRLS()

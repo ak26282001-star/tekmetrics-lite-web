@@ -10,6 +10,7 @@ import {
   Clock,
   FileText,
   Gauge,
+  Languages,
   ListOrdered,
   PackageSearch,
   ReceiptText,
@@ -23,7 +24,8 @@ import { computeTotals, formatDate, formatMoney } from "@/lib/shop/money"
 import { SHOP } from "@/lib/shop/settings"
 import type { Invoice, PendingJob, Vendor } from "@/lib/shop/types"
 import { cn } from "@/lib/utils"
-import { PartsBadge, PlateChip } from "./common"
+import { PartsBadge, PlateChip, StatusBadge } from "./common"
+import { t, type Lang } from "@/lib/shop/i18n"
 import { NewJobOrderButton } from "./new-job-order"
 import { OrderPartsButton } from "./order-parts-dialog"
 import { useServerAction } from "./use-server-action"
@@ -54,6 +56,8 @@ export function ShopDashboard({
   const router = useRouter()
   const { run, pending, error } = useServerAction()
   const [tab, setTab] = React.useState<Tab>("bays")
+  const [lang, setLang] = React.useState<Lang>("en")
+  const L = t[lang]
   const [busyId, setBusyId] = React.useState<string | null>(null)
 
   const nowMs = new Date(now).getTime()
@@ -87,10 +91,10 @@ export function ShopDashboard({
   }
 
   const tabs: { id: Tab; label: string; icon: React.ComponentType<{ className?: string }>; count: number }[] = [
-    { id: "bays", label: "Bays", icon: Car, count: inProgress.length },
-    { id: "queue", label: "Queue", icon: ListOrdered, count: rows.length },
-    { id: "parts", label: "Parts", icon: PackageSearch, count: waitingParts.length },
-    { id: "invoices", label: "Invoices", icon: ReceiptText, count: ready.length + unpaid.length },
+    { id: "bays", label: L.bays, icon: Car, count: inProgress.length },
+    { id: "queue", label: L.queue, icon: ListOrdered, count: rows.length },
+    { id: "parts", label: L.partsTab, icon: PackageSearch, count: waitingParts.length },
+    { id: "invoices", label: L.invoices, icon: ReceiptText, count: ready.length + unpaid.length },
   ]
 
   return (
@@ -100,7 +104,7 @@ export function ShopDashboard({
         <div className="flex flex-wrap items-end justify-between gap-4 px-5 pt-6 sm:px-7">
           <div>
             <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.2em] text-lime-400 uppercase">
-              <Gauge className="size-4" /> Shop control
+              <Gauge className="size-4" /> {L.shopControl}
             </p>
             <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">{SHOP.name}</h1>
             <p className="mt-1 text-sm text-white/60">
@@ -108,13 +112,23 @@ export function ShopDashboard({
               every bay, queue and bill on one screen
             </p>
           </div>
-          <NewJobOrderButton size="lg" className="bg-lime-400 text-neutral-950 hover:bg-lime-300" />
+          <span className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setLang(lang === "en" ? "es" : "en")}
+              className="text-white/70 hover:bg-white/10 hover:text-white"
+            >
+              <Languages /> {lang === "en" ? "Español" : "English"}
+            </Button>
+            <NewJobOrderButton size="lg" className="bg-lime-400 text-neutral-950 hover:bg-lime-300" />
+          </span>
         </div>
         <dl className="mt-6 grid grid-cols-2 divide-white/10 border-t border-white/10 lg:grid-cols-4 lg:divide-x">
-          <Metric label="Open jobs" value={String(inProgress.length)} hint={`${rows.length} not invoiced`} />
-          <Metric label="Waiting on parts" value={String(waitingParts.length)} hint="needed or on order" />
-          <Metric label="Ready to invoice" value={formatMoney(readyTotal)} hint={`${ready.length} completed`} />
-          <Metric label="Unpaid invoices" value={formatMoney(unpaidTotal)} hint={`${unpaid.length} awaiting payment`} />
+          <Metric label={L.openJobs} value={String(inProgress.length)} hint={`${rows.length} ${L.notInvoiced}`} />
+          <Metric label={L.waitingParts} value={String(waitingParts.length)} hint={L.neededOrOnOrder} />
+          <Metric label={L.readyToInvoice} value={formatMoney(readyTotal)} hint={`${ready.length} ${L.completed}`} />
+          <Metric label={L.unpaidInvoices} value={formatMoney(unpaidTotal)} hint={`${unpaid.length} ${L.awaitingPayment}`} />
         </dl>
       </section>
 
@@ -188,6 +202,7 @@ export function ShopDashboard({
                     <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                       {s.label}
                       <PartsBadge status={job.partsStatus} vendorName={vendorName(job.partsVendorId)} />
+                      <ApprovalBadge job={job} lang={lang} />
                     </p>
                   </div>
                   <div className="mt-5 flex items-center justify-between gap-2 border-t pt-4">
@@ -221,6 +236,7 @@ export function ShopDashboard({
                     <p className="flex flex-wrap items-center gap-2 font-semibold">
                       {job.title}
                       <PartsBadge status={job.partsStatus} vendorName={vendorName(job.partsVendorId)} />
+                      <ApprovalBadge job={job} lang={lang} />
                       <span className="text-xs font-normal text-muted-foreground">
                         {stage(job).label} · {days === 0 ? "today" : `${days} day${days === 1 ? "" : "s"}`}
                       </span>
@@ -372,4 +388,12 @@ function Empty({
       <NewJobOrderButton className="mt-2" />
     </div>
   )
+}
+
+function ApprovalBadge({ job, lang }: { job: PendingJob; lang: Lang }) {
+  const L = t[lang]
+  if (job.approvalStatus === "approved") return <StatusBadge tone="success">{L.approved}</StatusBadge>
+  if (job.approvalStatus === "declined") return <StatusBadge tone="warning">{L.declined}</StatusBadge>
+  if (job.approvalStatus === "pending") return <StatusBadge tone="info">{L.pending}</StatusBadge>
+  return null
 }
