@@ -103,6 +103,8 @@ function NewJobOrderFlow({ onClose }: { onClose: () => void }) {
                 vin: normalizeVin(saved.vin),
                 customerName: saved.customer.name,
                 mileage: saved.mileage,
+                drivetrain: saved.drivetrain ?? "",
+                vehicleClass: saved.vehicleClass ?? "",
               },
             })
           }
@@ -130,6 +132,8 @@ function NewJobOrderFlow({ onClose }: { onClose: () => void }) {
           vehicleId={v.id}
           vehicleMileage={v.mileage}
           vehicleLabelText={v.label}
+          vehicleClass={v.vehicleClass}
+          drivetrain={v.drivetrain}
           onClose={onClose}
           onSaved={() => router.push(`/app/vehicles/${v.id}`)}
         />

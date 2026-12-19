@@ -15,6 +15,13 @@
       "when": 1797640010182,
       "tag": "0001_phase1-menu-approval-photos",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797641346144,
+      "tag": "0002_vehicle-dropdowns",
+      "breakpoints": true
     }
   ]
 }

@@ -51,6 +51,10 @@ type JobFormProps = {
   vehicleMileage: number | null
   /** e.g. "2020 TOYOTA CAMRY" — used to guess car/SUV/truck for menu times */
   vehicleLabelText?: string
+  /** Saved on the vehicle (car/suv/truck) — menu times start from this */
+  vehicleClass?: string
+  /** Saved drivetrain (FWD/AWD/4WD/RWD) — AWD/4WD pre-checks the menu box */
+  drivetrain?: string
   /** Pass to edit an existing job */
   job?: Job
 }
@@ -77,6 +81,8 @@ export function JobForm({
   vehicleId,
   vehicleMileage,
   vehicleLabelText,
+  vehicleClass: savedVehicleClass,
+  drivetrain,
   job,
   onClose,
   onSaved,
@@ -102,9 +108,11 @@ export function JobForm({
   }, [vehicleId])
   const [menu, setMenu] = React.useState<MenuJob[]>([])
   const [vehicleClass, setVehicleClass] = React.useState<VehicleClass>(() =>
-    guessVehicleClass("", vehicleLabelText ?? ""),
+    savedVehicleClass === "suv" || savedVehicleClass === "truck" || savedVehicleClass === "car"
+      ? savedVehicleClass
+      : guessVehicleClass("", vehicleLabelText ?? ""),
   )
-  const [awd, setAwd] = React.useState(false)
+  const [awd, setAwd] = React.useState(drivetrain === "AWD" || drivetrain === "4WD")
   const [rust, setRust] = React.useState(false)
   const [menuNote, setMenuNote] = React.useState("")
   const [overlapGroups, setOverlapGroups] = React.useState<ReadonlySet<string>>(new Set())

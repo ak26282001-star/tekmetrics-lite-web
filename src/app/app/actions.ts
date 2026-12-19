@@ -61,6 +61,8 @@ const vehicleInput = z.object({
   make: z.string().trim().min(1, "Make is required").max(40),
   model: z.string().trim().min(1, "Model is required").max(60),
   trim: z.string().trim().max(40),
+  drivetrain: z.enum(["", "FWD", "AWD", "4WD", "RWD"]).default(""),
+  vehicleClass: z.enum(["", "car", "suv", "truck"]).default(""),
   color: z.string().trim().max(30),
   mileage: z.number().int().min(0).max(5_000_000).nullable(),
   customer: z.object({
@@ -142,6 +144,8 @@ export type VehicleOption = {
   vin: string
   customerName: string
   mileage: number | null
+  drivetrain: string
+  vehicleClass: string
 }
 
 export type OrderContext = {
@@ -201,6 +205,8 @@ export async function findVehicles(query: string): Promise<VehicleOption[]> {
     vin: r.vin,
     customerName: r.customerName,
     mileage: r.mileage,
+    drivetrain: r.drivetrain,
+    vehicleClass: r.vehicleClass,
   }))
 }
 

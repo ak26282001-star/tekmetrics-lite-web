@@ -57,6 +57,10 @@ export type DecodedVin = {
   make: string
   model: string
   trim: string
+  /** FWD / AWD / 4WD / RWD when vPIC reports a drive type, else "" */
+  drivetrain: string
+  /** car / suv / truck when vPIC reports a body class, else "" */
+  vehicleClass: string
 }
 
 /** Decodes a VIN with the free NHTSA vPIC API. */
@@ -79,9 +83,28 @@ export async function decodeVin(vin: string, signal?: AbortSignal): Promise<Deco
     make: titleCase(r.Make ?? ""),
     model: r.Model ?? "",
     trim: r.Trim ?? "",
+    drivetrain: mapDriveType(r.DriveType ?? ""),
+    vehicleClass: mapBodyClass(r.BodyClass ?? ""),
   }
 }
 
 function titleCase(s: string) {
   return s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())
+}
+
+function mapDriveType(value: string): string {
+  const v = value.toUpperCase()
+  if (v.startsWith("AWD")) return "AWD"
+  if (v.startsWith("4WD") || v.includes("4X4")) return "4WD"
+  if (v.startsWith("FWD")) return "FWD"
+  if (v.startsWith("RWD")) return "RWD"
+  return ""
+}
+
+function mapBodyClass(value: string): string {
+  const v = value.toLowerCase()
+  if (v.includes("pickup")) return "truck"
+  if (/(sport utility|suv|multi-purpose|mpv|van|minivan|crossover)/.test(v)) return "suv"
+  if (/(sedan|coupe|hatchback|convertible|wagon|roadster)/.test(v)) return "car"
+  return ""
 }

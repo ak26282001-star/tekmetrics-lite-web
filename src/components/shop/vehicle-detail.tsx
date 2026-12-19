@@ -256,6 +256,8 @@ export function VehicleDetail({
         vehicleId={vehicle.id}
         vehicleMileage={vehicle.mileage}
         vehicleLabelText={vehicleLabel(vehicle)}
+        vehicleClass={vehicle.vehicleClass}
+        drivetrain={vehicle.drivetrain}
         job={jobDialog.job}
       />
     </div>

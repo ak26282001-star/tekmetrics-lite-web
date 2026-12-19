@@ -19,6 +19,8 @@ export const vehicles = pgTable(
     make: text("make").notNull(),
     model: text("model").notNull(),
     trim: text("trim").notNull().default(""),
+    drivetrain: text("drivetrain").notNull().default(""),
+    vehicleClass: text("vehicle_class").notNull().default(""),
     color: text("color").notNull().default(""),
     mileage: integer("mileage"),
     customerName: text("customer_name").notNull(),

@@ -13,6 +13,10 @@ export type Vehicle = {
   make: string
   model: string
   trim: string
+  /** FWD / AWD / 4WD / RWD, "" if not recorded */
+  drivetrain: string
+  /** car / suv / truck for menu times, "" if not recorded */
+  vehicleClass: string
   color: string
   mileage: number | null
   customer: Customer
